@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>สแกน & คิดเงิน v4.4</title>
+    <style>
+        :root {
+            --primary-color: #007bff;
+            --secondary-color: #6c757d;
+            --success-color: #28a745;
+            --background-color: #f4f4f9;
+            --card-background: #ffffff;
+            --text-color: #333;
+            --border-color: #ddd;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 1rem;
+            background-color: var(--background-color);
+        }
+        main {
+            background: var(--card-background);
+            padding: 1rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+            box-sizing: border-box;
+        }
+        h1, h2 {
+            text-align: center;
+            margin-top: 0;
+            margin-bottom: 1rem;
+            color: var(--primary-color);
+        }
+        h2 { font-size: 1.1rem; color: var(--secondary-color); }
+
+        /* Layout */
+        .section { margin-bottom: 1rem; padding: 1rem; border: 1px solid var(--border-color); border-radius: 8px; }
+        #qr-reader {
+            width: 100%;
+            height: 150px; /* Keep height for camera view */
+            margin-bottom: 1rem;
+            position: relative;
+            overflow: hidden;
+            border-radius: 12px;
+            border: 2px solid var(--border-color); /* Keep a subtle border for the overall frame */
+        }
+        /* Make the actual QR box transparent */
+        #qr-reader div[id^='qr-shaded-region'] {
+            border-color: transparent !important;
+            background: transparent !important; /* Ensure background is also transparent */
+        }
+        /* Style the scan line */
+        #scan-line {
+            position: absolute;
+            top: 50%; /* Center vertically */
+            left: 5%;
+            right: 5%;
+            height: 4px;
+            background-color: #ffffff;
+            box-shadow: 0 0 15px #ffffff;
+            transform: translateY(-50%); /* Adjust for height to truly center */
+            z-index: 10;
+            border-radius: 3px;
+        }
+        #qr-reader-results { text-align: center; min-height: 20px; margin-bottom: 1rem; font-weight: bold; }
+
+        /* Forms */
+        .form-grid { display: grid; gap: 10px; }
+        .input-group { display: flex; gap: 5px; }
+        .input-group input { flex-grow: 1; }
+        input[type="text"], input[type="number"] {
+            width: 100%;
+            padding: 0.5rem;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            box-sizing: border-box;
+        }
+        button { 
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
+            transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.85; }
+        .btn-primary { background-color: var(--primary-color); color: white; }
+        .btn-secondary { background-color: var(--secondary-color); color: white; }
+        .btn-success { background-color: var(--success-color); color: white; }
+
+        /* Profit Selector */
+        .profit-selector .options { display: flex; justify-content: space-between; align-items: center; gap: 5px; }
+        .profit-btn { background-color: #f0f0f0; color: #333; border: 1px solid var(--border-color); flex-grow: 1; }
+        .profit-btn.active { background-color: var(--primary-color); color: #fff; border-color: var(--primary-color); }
+        #custom-profit-input { max-width: 60px; text-align: center; }
+
+        /* Cart */
+        #cart-items { list-style-type: none; padding: 0; margin: 0; max-height: 150px; overflow-y: auto; }
+        .cart-item { display: flex; justify-content: space-between; padding: 0.5rem; border-bottom: 1px solid #eee; }
+        .cart-summary { margin-top: 1rem; padding-top: 1rem; border-top: 2px solid var(--primary-color); display: flex; justify-content: space-between; font-size: 1.2rem; font-weight: bold; }
+        .placeholder { text-align: center; padding: 1rem; color: #888; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>สแกน & คิดเงิน v4.4</h1>
+        <div id="qr-reader">
+            <div id="scan-line"></div>
+        </div>
+        <div id="qr-reader-results">เล็งบาร์โค้ดในกรอบกล้อง</div>
+
+        <!-- Hidden input for hardware scanner -->
+        <input type="text" id="hardware-barcode-input" style="position: absolute; left: -9999px;" autofocus>
+
+        <div class="section">
+            <h2>ตั้งค่ากำไร (สำหรับสแกน)</h2>
+            <div class="profit-selector">
+                <div class="options">
+                    <button class="profit-btn active" data-profit="1.25">25%</button>
+                    <button class="profit-btn" data-profit="1.30">30%</button>
+                    <button class="profit-btn" data-profit="1.40">40%</button>
+                    <input type="number" id="custom-profit-input" placeholder="%" min="0">
+                    <button id="set-profit-btn" class="btn-secondary">ตั้งค่า</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>เพิ่มสินค้าด้วยตนเอง</h2>
+            <div class="form-grid">
+                <input type="text" id="manual-name" placeholder="ชื่อสินค้า">
+                <div class="input-group">
+                    <input type="number" id="manual-price" placeholder="ราคาขาย (บาท)">
+                    <button id="manual-add-btn" class="btn-success">เพิ่ม</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>ตะกร้าสินค้า</h2>
+            <ul id="cart-items">
+                <li class="placeholder" id="cart-placeholder">ยังไม่มีสินค้า</li>
+            </ul>
+            <div class="cart-summary">
+                <span>รวมทั้งหมด:</span>
+                <span id="cart-total">0.00 บาท</span>
+            </div>
+        </div>
+    </main>
+
+    <script src="https://unpkg.com/html5-qrcode/html5-qrcode.min.js"></script>
+    <script>
+        // --- DOM Elements ---
+        const resultContainer = document.getElementById('qr-reader-results');
+        const cartItemsContainer = document.getElementById('cart-items');
+        const cartTotalContainer = document.getElementById('cart-total');
+        const cartPlaceholder = document.getElementById('cart-placeholder');
+        const profitButtons = document.querySelectorAll('.profit-btn');
+        const customProfitInput = document.getElementById('custom-profit-input');
+        const setProfitBtn = document.getElementById('set-profit-btn');
+        const manualNameInput = document.getElementById('manual-name');
+        const manualPriceInput = document.getElementById('manual-price');
+        const manualAddBtn = document.getElementById('manual-add-btn');
+        const hardwareBarcodeInput = document.getElementById('hardware-barcode-input');
+
+        // --- State ---
+        let cart = [];
+        let scanCooldown = false;
+        let currentProfitMargin = 1.25; // Default
+        let audioCtx; // To be initialized on first user interaction
+        let hardwareScanBuffer = '';
+        let lastHardwareScanTime = 0;
+
+        // --- Audio Functions ---
+        function initAudio() {
+            if (audioCtx) return; // Already initialized
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                console.log("Audio context initialized.");
+            } catch (e) {
+                console.error("Web Audio API is not supported in this browser.");
+            }
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            if (type === 'success') {
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(800, audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.4, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+                oscillator.start(audioCtx.currentTime);
+                oscillator.stop(audioCtx.currentTime + 0.15);
+            } else if (type === 'error') {
+                oscillator.type = 'sawtooth';
+                oscillator.frequency.setValueAtTime(150, audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
+                oscillator.start(audioCtx.currentTime);
+                oscillator.stop(audioCtx.currentTime + 0.4);
+            }
+        }
+
+        // --- Event Listeners ---
+        document.body.addEventListener('click', initAudio, { once: true });
+
+        // Hardware scanner input handler
+        hardwareBarcodeInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault(); // Prevent form submission
+                if (hardwareScanBuffer.length > 0) {
+                    // Simulate a successful scan from camera
+                    if (!scanCooldown) {
+                        scanCooldown = true;
+                        playSound('success');
+                        searchProduct(hardwareScanBuffer);
+                        setTimeout(() => { scanCooldown = false; }, 2000);
+                    }
+                }
+                hardwareScanBuffer = ''; // Clear buffer
+            } else {
+                const currentTime = new Date().getTime();
+                // If more than 100ms since last key, assume new scan
+                if (currentTime - lastHardwareScanTime > 100) {
+                    hardwareScanBuffer = '';
+                }
+                hardwareScanBuffer += e.key;
+                lastHardwareScanTime = currentTime;
+            }
+        });
+
+        // Focus on the hidden input to capture hardware scanner input
+        window.addEventListener('load', () => {
+            hardwareBarcodeInput.focus();
+        });
+
+        // Re-focus if user clicks elsewhere
+        document.body.addEventListener('click', () => {
+            hardwareBarcodeInput.focus();
+        });
+
+        profitButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                setActiveProfitButton(button);
+                currentProfitMargin = parseFloat(button.dataset.profit);
+                customProfitInput.value = '';
+            });
+        });
+
+        setProfitBtn.addEventListener('click', () => {
+            const customProfit = parseFloat(customProfitInput.value);
+            if (!isNaN(customProfit) && customProfit >= 0) {
+                currentProfitMargin = 1 + (customProfit / 100);
+                setActiveProfitButton(null);
+                alert(`ตั้งค่ากำไรเป็น ${customProfit}% แล้ว`);
+            }
+        });
+
+        manualAddBtn.addEventListener('click', () => {
+            const name = manualNameInput.value.trim();
+            const price = parseFloat(manualPriceInput.value);
+            if (name && !isNaN(price) && price > 0) {
+                cart.push({ id: `manual-${Date.now()}`, title: name, price: price });
+                renderCart();
+                manualNameInput.value = '';
+                manualPriceInput.value = '';
+            } else {
+                alert('กรุณาใส่ชื่อสินค้าและราคาให้ถูกต้อง');
+            }
+        });
+
+        // --- Core Functions ---
+        function setActiveProfitButton(activeButton) {
+            profitButtons.forEach(btn => btn.classList.remove('active'));
+            if (activeButton) activeButton.classList.add('active');
+        }
+
+        async function searchProduct(barcode) {
+            resultContainer.textContent = `กำลังค้นหา: ${barcode}`;
+            try {
+                const response = await fetch('test3.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ barcode: barcode })
+                });
+                const product = await response.json();
+                if (!response.ok || !product.success) {
+                    playSound('error');
+                    throw new Error(product.message || 'ไม่พบข้อมูลสินค้า');
+                }
+                resultContainer.textContent = `สำเร็จ: ${product.title}`;
+                const retailPrice = Math.ceil(product.costPerUnit * currentProfitMargin);
+                cart.push({ id: `${product.barcode}-${Date.now()}`, title: product.title, price: retailPrice });
+                renderCart();
+            } catch (error) {
+                console.error('Scan Error:', error);
+                resultContainer.textContent = `ผิดพลาด: ${error.message}`;
+            }
+        }
+
+        function renderCart() {
+            cartPlaceholder.style.display = cart.length > 0 ? 'none' : 'block';
+            cartItemsContainer.innerHTML = '';
+            let total = 0;
+            cart.forEach(item => {
+                const li = document.createElement('li');
+                li.className = 'cart-item';
+                li.innerHTML = `<span>${item.title}</span><strong>${item.price.toFixed(2)}</strong>`;
+                cartItemsContainer.appendChild(li);
+                total += item.price;
+            });
+            cartTotalContainer.textContent = `${total.toFixed(2)} บาท`;
+        }
+
+        // --- Scanner Initialization ---
+        const html5QrCode = new Html5Qrcode("qr-reader");
+        const qrCodeSuccessCallback = (decodedText, decodedResult) => {
+            if (!scanCooldown) {
+                scanCooldown = true;
+                playSound('success');
+                searchProduct(decodedText);
+                setTimeout(() => { scanCooldown = false; }, 2000);
+            }
+        };
+        const config = { 
+            fps: 10, 
+            qrbox: (viewfinderWidth, viewfinderHeight) => {
+                return {
+                    width: viewfinderWidth,
+                    height: viewfinderHeight,
+                    x: 0,
+                    y: 0
+                };
+            }
+        };
+
+        // Check for camera availability before starting
+        Html5Qrcode.getCameras().then(devices => {
+            if (devices && devices.length) {
+                // Camera found, start scanning
+                html5QrCode.start({ facingMode: "environment" }, config, qrCodeSuccessCallback)
+                    .catch(err => {
+                        resultContainer.textContent = 'ไม่สามารถเปิดกล้องได้';
+                        alert('ข้อผิดพลาดในการเปิดกล้อง: กรุณาให้สิทธิ์การเข้าถึงกล้อง แล้วลองรีเฟรชหน้าใหม่อีกครั้ง');
+                        console.error("Unable to start scanning", err);
+                    });
+            } else {
+                // No camera found
+                resultContainer.textContent = 'ไม่พบกล้อง: พร้อมรับการสแกนจากเครื่องสแกนฮาร์ดแวร์';
+                console.warn("No camera found on this device.");
+            }
+        }).catch(err => {
+            resultContainer.textContent = 'ข้อผิดพลาดในการเข้าถึงกล้อง';
+            alert('ไม่สามารถเข้าถึงข้อมูลกล้องได้: กรุณาตรวจสอบสิทธิ์การเข้าถึง');
+            console.error("Error getting camera devices", err);
+        });
+
+    </script>
+</body>
+</html>
